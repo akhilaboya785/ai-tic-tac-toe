@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Tic-Tac-Toe</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom styles for the board */
+        .game-cell {
+            width: 100px;
+            height: 100px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 4rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background-color 0.2s, transform 0.1s;
+            user-select: none;
+            border: 3px solid #1f2937; /* Dark Gray border */
+            border-radius: 8px; /* Slightly rounded corners for cells */
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .game-cell:hover:not(.occupied) {
+            background-color: #e5e7eb; /* Light gray hover */
+        }
+        .x-player {
+            color: #ef4444; /* Red */
+        }
+        .o-player {
+            color: #3b82f6; /* Blue */
+        }
+        /* Custom button styling */
+        .btn-primary {
+            background-image: linear-gradient(to right, #3b82f6 0%, #2563eb 100%);
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px 0 rgba(49, 115, 255, 0.7);
+        }
+        .btn-primary:hover {
+            background-image: linear-gradient(to right, #2563eb 0%, #3b82f6 100%);
+            box-shadow: 0 4px 15px 0 rgba(49, 115, 255, 0.9);
+            transform: translateY(-2px);
+        }
+        /* Style for the Modal (Message Box) */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.6);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+        .modal-content {
+            background-color: white;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
+            text-align: center;
+            animation: fadeIn 0.3s ease-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: scale(0.9); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+    </style>
+</head>
+<body class="bg-gray-50 flex flex-col items-center justify-center min-h-screen p-4 font-sans">
+
+    <div class="bg-white p-8 md:p-10 rounded-xl shadow-2xl w-full max-w-lg">
+        <h1 class="text-4xl font-extrabold text-gray-800 mb-2 text-center">AI Tic-Tac-Toe</h1>
+        <p class="text-center text-gray-600 mb-6">You are 'X' (Human) vs. 'O' (AI)</p>
+
+        <div id="status-message" class="text-xl font-semibold mb-6 p-3 rounded-lg text-center bg-yellow-100 text-yellow-800 transition duration-300">
+            Player X's Turn
+        </div>
+
+        <!-- Game Board (Grid) -->
+        <div id="game-board" class="grid grid-cols-3 gap-3 mx-auto max-w-xs">
+            <!-- Cells will be dynamically created here -->
+        </div>
+
+        <!-- Controls -->
+        <div class="mt-8 flex justify-center">
+            <button id="reset-button" class="btn-primary text-white font-bold py-3 px-6 rounded-full uppercase tracking-wider shadow-lg">
+                Reset Game
+            </button>
+        </div>
+    </div>
+
+    <!-- Message Modal Container (Hidden by default) -->
+    <div id="message-modal-overlay" class="modal-overlay hidden">
+        <div class="modal-content">
+            <h2 id="modal-title" class="text-3xl font-bold mb-4 text-gray-800">Game Over!</h2>
+            <p id="modal-text" class="text-xl text-gray-600 mb-6"></p>
+            <button id="modal-close-button" class="btn-primary text-white font-bold py-2 px-5 rounded-full">
+                Close
+            </button>
+        </div>
+    </div>
+
+
+    <script>
+        // --- Game State Variables ---
+        const HUMAN_PLAYER = 'X';
+        const AI_PLAYER = 'O';
+        let board = Array(9).fill(null); // Represents the 3x3 board (9 cells)
+        let isGameActive = true;
+        let currentPlayer = HUMAN_PLAYER; // X starts
+
+        // Winning combinations (indices of the board array)
+        const WINNING_COMBINATIONS = [
+            [0, 1, 2], [3, 4, 5], [6, 7, 8], // Rows
+            [0, 3, 6], [1, 4, 7], [2, 5, 8], // Columns
+            [0, 4, 8], [2, 4, 6]             // Diagonals
+        ];
+
+        // --- DOM Elements ---
+        const boardElement = document.getElementById('game-board');
+        const statusElement = document.getElementById('status-message');
+        const resetButton = document.getElementById('reset-button');
+        const modalOverlay = document.getElementById('message-modal-overlay');
+        const modalTitle = document.getElementById('modal-title');
+        const modalText = document.getElementById('modal-text');
+        const modalCloseButton = document.getElementById('modal-close-button');
+
+        // --- Initialization and Event Listeners ---
+
+        window.onload = () => {
+            initializeBoard();
+            resetButton.addEventListener('click', initializeBoard);
+            modalCloseButton.addEventListener('click', hideMessage);
+        };
+
+        /**
+         * Sets up the initial game board structure and state.
+         */
+        function initializeBoard() {
+            board.fill(null);
+            isGameActive = true;
+            currentPlayer = HUMAN_PLAYER;
+            boardElement.innerHTML = '';
+            
+            for (let i = 0; i < 9; i++) {
+                const cell = document.createElement('div');
+                cell.classList.add('game-cell', 'bg-gray-200');
+                cell.setAttribute('data-index', i);
+                cell.addEventListener('click', () => handleCellClick(i, cell));
+                boardElement.appendChild(cell);
+            }
+            updateStatus(`Player ${HUMAN_PLAYER}'s Turn`);
+            hideMessage();
+        }
+
+        /**
+         * Updates the status message in the UI.
+         * @param {string} message - The message to display.
+         * @param {string} bgColor - Tailwind background class for styling.
+         * @param {string} textColor - Tailwind text color class for styling.
+         */
+        function updateStatus(message, bgColor = 'bg-yellow-100', textColor = 'text-yellow-800') {
+            statusElement.textContent = message;
+            statusElement.className = `text-xl font-semibold mb-6 p-3 rounded-lg text-center transition duration-300 ${bgColor} ${textColor}`;
+        }
+
+        /**
+         * Displays a modal message to the user.
+         * @param {string} title - The title of the message.
+         * @param {string} text - The body text of the message.
+         */
+        function showMessage(title, text) {
+            modalTitle.textContent = title;
+            modalText.textContent = text;
+            modalOverlay.classList.remove('hidden');
+        }
+
+        /**
+         * Hides the modal message.
+         */
+        function hideMessage() {
+            modalOverlay.classList.add('hidden');
+        }
+
+        // --- Game Logic ---
+
+        /**
+         * Handles a cell click by the human player.
+         * @param {number} index - The index of the clicked cell (0-8).
+         * @param {HTMLElement} cellElement - The DOM element of the cell.
+         */
+        function handleCellClick(index, cellElement) {
+            if (!isGameActive || board[index] !== null) {
+                return;
+            }
+
+            // 1. Human Move
+            makeMove(index, HUMAN_PLAYER, cellElement);
+            
+            if (isGameActive) {
+                // 2. Switch to AI turn
+                currentPlayer = AI_PLAYER;
+                updateStatus('AI is thinking...', 'bg-blue-100', 'text-blue-800');
+                
+                // Introduce a small delay for dramatic effect and smoother UX
+                setTimeout(aiMove, 500);
+            }
+        }
+
+        /**
+         * Executes a move on the board and updates the UI.
+         * @param {number} index - The index of the move.
+         * @param {string} player - The player making the move ('X' or 'O').
+         * @param {HTMLElement} [cellElement] - Optional, the cell element to update.
+         */
+        function makeMove(index, player, cellElement = null) {
+            board[index] = player;
+            if (cellElement) {
+                cellElement.textContent = player;
+                cellElement.classList.add('occupied', player === HUMAN_PLAYER ? 'x-player' : 'o-player');
+                cellElement.classList.remove('bg-gray-200');
+            } else {
+                // If AI makes the move, we need to find its element
+                const element = document.querySelector(`[data-index="${index}"]`);
+                element.textContent = player;
+                element.classList.add('occupied', player === HUMAN_PLAYER ? 'x-player' : 'o-player');
+                element.classList.remove('bg-gray-200');
+            }
+            
+            // Check win/draw condition
+            const result = checkGameState(board, player);
+            if (result) {
+                isGameActive = false;
+                if (result.winner) {
+                    highlightWinningCells(result.cells);
+                    showMessage('Game Over!', `${result.winner} wins!`);
+                    updateStatus(`${result.winner} wins!`, result.winner === HUMAN_PLAYER ? 'bg-green-100' : 'bg-red-100', result.winner === HUMAN_PLAYER ? 'text-green-800' : 'text-red-800');
+                } else {
+                    showMessage('Game Over!', 'It\'s a Draw!');
+                    updateStatus('It\'s a Draw!', 'bg-gray-300', 'text-gray-900');
+                }
+            } else {
+                // Only switch turn if the game is still active
+                currentPlayer = player === HUMAN_PLAYER ? AI_PLAYER : HUMAN_PLAYER;
+                if (isGameActive) {
+                    updateStatus(`Player ${currentPlayer}'s Turn`);
+                }
+            }
+        }
+
+        /**
+         * Checks if the current board state results in a win or a draw.
+         * @param {Array<string|null>} currentBoard - The board array.
+         * @param {string} player - The player who just moved.
+         * @returns {object|null} - {winner: 'X'|'O', cells: Array} or {draw: true} or null.
+         */
+        function checkGameState(currentBoard, player) {
+            // Check for Win
+            for (const combo of WINNING_COMBINATIONS) {
+                const [a, b, c] = combo;
+                if (currentBoard[a] === player && currentBoard[b] === player && currentBoard[c] === player) {
+                    return { winner: player, cells: combo };
+                }
+            }
+
+            // Check for Draw (if no nulls left)
+            if (!currentBoard.includes(null)) {
+                return { draw: true };
+            }
+
+            return null; // Game continues
+        }
+
+        /**
+         * Highlights the cells that form the winning combination.
+         * @param {number[]} cells - Array of 3 winning indices.
+         */
+        function highlightWinningCells(cells) {
+            cells.forEach(index => {
+                const cell = document.querySelector(`[data-index="${index}"]`);
+                if (cell) {
+                    cell.classList.add('bg-yellow-400', 'shadow-2xl');
+                }
+            });
+        }
+
+        // --- AI Implementation (Minimax Search) ---
+
+        /**
+         * The AI's turn function. Finds the best move using Minimax and executes it.
+         */
+        function aiMove() {
+            if (!isGameActive) return;
+
+            // Find the best move index using the Minimax algorithm
+            const bestMove = findBestMove(board);
+
+            if (bestMove !== null) {
+                // Execute the best move
+                makeMove(bestMove, AI_PLAYER);
+            }
+        }
+
+        /**
+         * Finds the index of the optimal move for the AI player using Minimax.
+         * @param {Array<string|null>} currentBoard - The current state of the board.
+         * @returns {number|null} - The index of the best move, or null if no moves are available.
+         */
+        function findBestMove(currentBoard) {
+            let bestScore = -Infinity;
+            let move = null;
+            const availableSpots = currentBoard
+                .map((val, index) => val === null ? index : null)
+                .filter(val => val !== null);
+
+            if (availableSpots.length === 0) return null;
+
+            // Iterate over all possible moves
+            for (let i = 0; i < availableSpots.length; i++) {
+                const index = availableSpots[i];
+                
+                // 1. Make the move
+                currentBoard[index] = AI_PLAYER;
+                
+                // 2. Compute the score using Minimax (minimizing player's turn)
+                // The AI (Maximizer) wants the highest score, so we call minimax with 'false' (isMaximizingPlayer)
+                let score = minimax(currentBoard, 0, false);
+                
+                // 3. Undo the move (important for backtracking)
+                currentBoard[index] = null;
+                
+                // 4. Update the best score and move
+                if (score > bestScore) {
+                    bestScore = score;
+                    move = index;
+                }
+            }
+
+            return move;
+        }
+
+        /**
+         * The core Minimax recursive function.
+         * Scores: +10 for AI win, -10 for Human win, 0 for Draw.
+         * The function returns the optimal score for the current player at the current depth.
+         * @param {Array<string|null>} newBoard - The board state to evaluate.
+         * @param {number} depth - How deep into the game tree we are.
+         * @param {boolean} isMaximizing - True if it's the AI's (Maximizing) turn, false for Human (Minimizing).
+         * @returns {number} - The score of the board state.
+         */
+        function minimax(newBoard, depth, isMaximizing) {
+            // Check for terminal state (Win/Lose/Draw)
+            const winner = checkWinner(newBoard);
+            if (winner !== null) {
+                if (winner === AI_PLAYER) {
+                    return 10 - depth; // AI wins: high score, penalized by depth
+                } else if (winner === HUMAN_PLAYER) {
+                    return -10 + depth; // Human wins: low score, reward small depth (losing fast is better)
+                } else {
+                    return 0; // Draw
+                }
+            }
+            
+            // Collect all empty spots (possible moves)
+            const availableSpots = newBoard
+                .map((val, index) => val === null ? index : null)
+                .filter(val => val !== null);
+
+            if (availableSpots.length === 0) return 0; // Should be handled by checkWinner, but as safety
+
+            if (isMaximizing) {
+                // AI's turn (Maximizer)
+                let bestScore = -Infinity;
+                for (let i = 0; i < availableSpots.length; i++) {
+                    const index = availableSpots[i];
+                    
+                    newBoard[index] = AI_PLAYER;
+                    let score = minimax(newBoard, depth + 1, false); // Switch to Minimizing player
+                    newBoard[index] = null; // Undo move
+
+                    bestScore = Math.max(bestScore, score);
+                }
+                return bestScore;
+            } else {
+                // Human's turn (Minimizer)
+                let bestScore = Infinity;
+                for (let i = 0; i < availableSpots.length; i++) {
+                    const index = availableSpots[i];
+                    
+                    newBoard[index] = HUMAN_PLAYER;
+                    let score = minimax(newBoard, depth + 1, true); // Switch to Maximizing player
+                    newBoard[index] = null; // Undo move
+
+                    bestScore = Math.min(bestScore, score);
+                }
+                return bestScore;
+            }
+        }
+
+        /**
+         * Helper function to quickly check if a board has a winner or is a draw.
+         * Used within the Minimax search, so it returns 'X', 'O', or 'draw'/'null'.
+         * @param {Array<string|null>} board - The board state.
+         * @returns {string|null} - 'X', 'O', 'draw', or null if game is ongoing.
+         */
+        function checkWinner(board) {
+            // Check rows, columns, and diagonals for a win
+            for (const combo of WINNING_COMBINATIONS) {
+                const [a, b, c] = combo;
+                if (board[a] && board[a] === board[b] && board[a] === board[c]) {
+                    return board[a]; // Returns 'X' or 'O'
+                }
+            }
+
+            // Check for Draw
+            if (!board.includes(null)) {
+                return 'draw';
+            }
+
+            return null; // Game is still ongoing
+        }
+    </script>
+
+</body>
+</html>
